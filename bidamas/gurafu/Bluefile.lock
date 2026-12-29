@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "bluefile_b3": "b3:82bc03e87ea2fc98310e765af4b7575b792f30cc2e1de8fced327ef2d8b6f89c",
+  "bluefile_b3": "b3:5e5850c408945a23a3ee7b2d6bb1790378475d930219e43e7dc1817b8007cb30",
   "manifest": {
     "schema": 1,
     "name": "gurafu",
@@ -19,7 +19,8 @@
     "tools": [],
     "checks": {},
     "apps": {},
-    "catalog": null
+    "catalog": null,
+    "tier": "toolchain"
   },
   "sources": {}
 }

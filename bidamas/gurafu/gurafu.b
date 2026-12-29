@@ -195,6 +195,40 @@ def reachable(g, start)
 end
 
 @doc """
+reach: every value reached from the seeds by a step that answers the values one move on, each once, nearest first and the seeds before all. reachable asks this of a graph and leaves its start out; reach needs no graph, only the step.
+
+    reach([1], (n) -> filter((m) -> m < 20, [n * 2, n * 3])) #=> [1, 2, 3, 4, 6, 9, 8, 12, 18, 16]
+"""
+def reach(seeds, step)
+  reach_on(seeds, step, {}, [])
+end
+
+def reach_on(frontier, step, seen, found)
+  fresh = reduce(
+    fn(acc, v)
+      key = to_s([v])
+      if get(acc[:seen], key)
+        acc
+      else
+        {seen: assoc(acc[:seen], key, true), new: retsu::push(acc[:new], v)}
+      end
+    end,
+    {seen:, new: []},
+    frontier
+  )
+  if is_empty(fresh[:new])
+    found
+  else
+    reach_on(
+      retsu::flat_map(fresh[:new], step),
+      step,
+      fresh[:seen],
+      append(found, fresh[:new])
+    )
+  end
+end
+
+@doc """
 in_degrees: for each node, how many edges reach it.
 
     in_degrees(graph([["a", "b"]], {})) #=> {"a" => 0, "b" => 1}
@@ -321,11 +355,11 @@ def gather(back, stack, seen, part)
 end
 
 @doc """
-components: the strongly connected components of a graph, each the sorted nodes that all reach one another, upstream components first; a node on no cycle is a component alone.
+scc: the strongly connected components of a graph, each the sorted nodes that all reach one another, upstream components first; a node on no cycle is a component alone.
 
-    components(graph([["a", "b"], ["b", "a"], ["b", "c"]], {})) #=> [["a", "b"], ["c"]]
+    scc(graph([["a", "b"], ["b", "a"], ["b", "c"]], {})) #=> [["a", "b"], ["c"]]
 """
-def components(g)
+def scc(g)
   back = reverse(g)
   order = finish_order(g, map(entering, nodes(g)), {}, [])
   walked = reduce(
@@ -549,19 +583,19 @@ test "the property helpers can say no"
   assert every?((e) -> first(e) < e[1], random_edges(5, 4, 30, true))
 end
 
-test "components of the empty graph are none, and an acyclic graph is all singles"
-  assert components(graph([], {})) == []
-  assert components(graph([%w[a b], %w[b c]], {})) == [["a"], ["b"], ["c"]]
+test "scc of the empty graph is none, and an acyclic graph is all singles"
+  assert scc(graph([], {})) == []
+  assert scc(graph([%w[a b], %w[b c]], {})) == [["a"], ["b"], ["c"]]
 end
 
-test "components agree with reachable: two nodes share one exactly when each reaches the other"
+test "scc agrees with reachable: two nodes share one exactly when each reaches the other"
   wrong = filter(
     fn(seed)
       g = graph(random_edges(seed, 8, 14, false), {})
       home = reduce(
         (acc, part) -> reduce((a, n) -> assoc(a, n, part), acc, part),
         {},
-        components(g)
+        scc(g)
       )
       reach = reduce((acc, n) -> assoc(acc, n, reachable(g, n)), {}, nodes(g))
       pairs = retsu::flat_map(nodes(g), (a) -> map((b) -> [a, b], nodes(g)))
@@ -582,7 +616,26 @@ test "components agree with reachable: two nodes share one exactly when each rea
   assert wrong == []
 end
 
-test "components put every upstream component before the ones it reaches"
+test "scc puts every upstream component before the ones it reaches"
   g = graph([%w[d a], %w[a b], %w[b a], %w[b c]], {})
-  assert components(g) == [["d"], %w[a b], ["c"]]
+  assert scc(g) == [["d"], %w[a b], ["c"]]
+end
+
+test "reach from no seeds is nothing, and a repeated or cyclic value comes once"
+  assert reach([], (n) -> [n + 1]) == []
+  assert reach([1, 1], (n) -> [(n + 1) % 3]) == [1, 2, 0]
+  assert reach([:a, "a"], (_v) -> []) == [:a, "a"]
+end
+
+test "reach over a graph's neighbors is the start and what reachable answers"
+  wrong = filter(
+    fn(seed)
+      g = graph(random_edges(seed, 8, 14, false), {})
+      walked = (n) -> ordered(reach([n], (m) -> neighbors(g, m)))
+      told = (n) -> ordered(cons(n, reachable(g, n)))
+      not is_empty(filter((n) -> walked(n) != told(n), nodes(g)))
+    end,
+    seeds(29, 40)
+  )
+  assert wrong == []
 end
