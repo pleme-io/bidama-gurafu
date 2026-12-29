@@ -278,6 +278,71 @@ def cycle(g)
   end
 end
 
+def finish_order(g, stack, seen, done)
+  if is_empty(stack)
+    done
+  else
+    top = first(stack)
+    under = blue::rest(stack)
+    if top[:leaving]
+      finish_order(g, under, seen, cons(top[:node], done))
+    elsif get(seen, top[:node])
+      finish_order(g, under, seen, done)
+    else
+      nexts = map(entering, neighbors(g, top[:node]))
+      finish_order(
+        g,
+        append(nexts, cons({node: top[:node], leaving: true}, under)),
+        assoc(seen, top[:node], true),
+        done
+      )
+    end
+  end
+end
+
+def entering(node)
+  {node:, leaving: false}
+end
+
+def gather(back, stack, seen, part)
+  if is_empty(stack)
+    {seen:, part:}
+  elsif get(seen, first(stack))
+    gather(back, blue::rest(stack), seen, part)
+  else
+    node = first(stack)
+    gather(
+      back,
+      append(neighbors(back, node), blue::rest(stack)),
+      assoc(seen, node, true),
+      cons(node, part)
+    )
+  end
+end
+
+@doc """
+components: the strongly connected components of a graph, each the sorted nodes that all reach one another, upstream components first; a node on no cycle is a component alone.
+
+    components(graph([["a", "b"], ["b", "a"], ["b", "c"]], {})) #=> [["a", "b"], ["c"]]
+"""
+def components(g)
+  back = reverse(g)
+  order = finish_order(g, map(entering, nodes(g)), {}, [])
+  walked = reduce(
+    fn(acc, node)
+      if get(acc[:seen], node)
+        acc
+      else
+        one = gather(back, [node], acc[:seen], [])
+        {seen: one[:seen], parts: cons(ordered(one[:part]), acc[:parts])}
+      end
+    end,
+    {seen: {}, parts: []},
+    order
+  )
+  blue::reverse(walked[:parts])
+end
+
 @doc """
 cycle_text: a cycle written as its path back to where it starts.
 
@@ -482,4 +547,42 @@ test "the property helpers can say no"
   assert not acyclic?(add_edge(g, "b", "a"))
   assert random_edges(3, 4, 6, true) == random_edges(3, 4, 6, true)
   assert every?((e) -> first(e) < e[1], random_edges(5, 4, 30, true))
+end
+
+test "components of the empty graph are none, and an acyclic graph is all singles"
+  assert components(graph([], {})) == []
+  assert components(graph([%w[a b], %w[b c]], {})) == [["a"], ["b"], ["c"]]
+end
+
+test "components agree with reachable: two nodes share one exactly when each reaches the other"
+  wrong = filter(
+    fn(seed)
+      g = graph(random_edges(seed, 8, 14, false), {})
+      home = reduce(
+        (acc, part) -> reduce((a, n) -> assoc(a, n, part), acc, part),
+        {},
+        components(g)
+      )
+      reach = reduce((acc, n) -> assoc(acc, n, reachable(g, n)), {}, nodes(g))
+      pairs = retsu::flat_map(nodes(g), (a) -> map((b) -> [a, b], nodes(g)))
+      bad = filter(
+        fn(p)
+          a = first(p)
+          b = last(p)
+          mutual = a == b or
+            member?(b, get(reach, a)) and member?(a, get(reach, b))
+          mutual != (get(home, a) == get(home, b))
+        end,
+        pairs
+      )
+      not is_empty(bad)
+    end,
+    seeds(11, 40)
+  )
+  assert wrong == []
+end
+
+test "components put every upstream component before the ones it reaches"
+  g = graph([%w[d a], %w[a b], %w[b a], %w[b c]], {})
+  assert components(g) == [["d"], %w[a b], ["c"]]
 end

@@ -40,5 +40,23 @@
     "file": "gurafu.b",
     "find": "  if c != nil\n    raise(:refused",
     "replace": "  if false\n    raise(:refused"
+  },
+  {
+    "name": "components gather along the edges, not against them",
+    "file": "gurafu.b",
+    "find": "  back = reverse(g)\n  order = finish_order",
+    "replace": "  back = g\n  order = finish_order"
+  },
+  {
+    "name": "components take nodes in name order, not finish order",
+    "file": "gurafu.b",
+    "find": "  order = finish_order(g, map(entering, nodes(g)), {}, [])",
+    "replace": "  order = nodes(g)"
+  },
+  {
+    "name": "components come downstream first",
+    "file": "gurafu.b",
+    "find": "  blue::reverse(walked[:parts])",
+    "replace": "  walked[:parts]"
   }
 ]
